@@ -19,8 +19,8 @@ services:
     container_name: backend
     env_file:
       - ./backend/.env                  # SUPABASE_URL, SUPABASE_KEY (never commit this)
-    expose:
-      - "5000"                          # only reachable inside the Compose network
+    ports:
+      - "5000:5000"                          # only reachable inside the Compose network
     restart: unless-stopped
 
   db:
