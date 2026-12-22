@@ -120,11 +120,47 @@ jobs:
     needs: docker-publish
     runs-on: [self-hosted, staging]
 
+    # Self-hosted runner on the Windows PC that runs Docker Desktop Kubernetes
+    defaults:
+      run:
+        shell: powershell
+
     steps:
-      - name: Deploy to staging server
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Check Kubernetes cluster
+        run: kubectl --context docker-desktop get nodes
+
+      # Docker Desktop's Kubernetes reuses images from the local Docker store,
+      # so pull the freshly pushed 1.0 tags first
+      - name: Pull new images from Docker Hub
         run: |
-          cd "$STAGING_PROJECT_DIR"
-          docker compose pull frontend backend
-          docker compose up -d --no-build
-        env:
-          STAGING_PROJECT_DIR: ${{ vars.STAGING_PROJECT_DIR }}
+          docker pull ${{ secrets.DOCKERHUB_USER }}/restaurant-backend:1.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          docker pull ${{ secrets.DOCKERHUB_USER }}/restaurant-frontend:1.0
+
+      - name: Apply Kubernetes manifests
+        run: kubectl --context docker-desktop apply -f kubernetes/
+
+      - name: Restart deployments with the new images
+        run: kubectl --context docker-desktop rollout restart deploy/backend deploy/frontend
+
+      - name: Wait for rollout
+        run: |
+          kubectl --context docker-desktop rollout status deploy/postgres --timeout=180s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          kubectl --context docker-desktop rollout status deploy/backend --timeout=180s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          kubectl --context docker-desktop rollout status deploy/frontend --timeout=180s
+
+      - name: Show pods and services
+        run: |
+          kubectl --context docker-desktop get pods -o wide
+          kubectl --context docker-desktop get svc
+
+      - name: Smoke test through the frontend
+        run: |
+          $r = Invoke-RestMethod -Uri http://localhost:8080/api/health -TimeoutSec 20
+          $r | ConvertTo-Json
+          if ($r.postgres -ne 'CONNECTED') { Write-Error 'Backend cannot reach PostgreSQL'; exit 1 }
