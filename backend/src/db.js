@@ -3,8 +3,11 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const supabaseUrl = process.env.SUPABASE_URL || 'https://your-project-ref.supabase.co';
-const supabaseKey = process.env.SUPABASE_KEY || 'your-supabase-key';
+// Strip stray surrounding quotes: `kubectl create secret --from-env-file` keeps them literally
+const clean = (value) => value?.trim().replace(/^(['"])(.*)\1$/, '$2');
+
+const supabaseUrl = clean(process.env.SUPABASE_URL) || 'https://your-project-ref.supabase.co';
+const supabaseKey = clean(process.env.SUPABASE_KEY) || 'your-supabase-key';
 
 export const supabase = createClient(supabaseUrl, supabaseKey);
 

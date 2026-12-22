@@ -1,0 +1,63 @@
+# ---------------------------------------------------------------
+# Tier 1: React app served by Nginx
+#   Deployment (2 replicas, image from Docker Hub) + LoadBalancer Service (external access)
+#   Nginx serves the SPA and proxies /api/* to the "backend" Service
+# ---------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    tier: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+        tier: web
+    spec:
+      containers:
+        - name: frontend
+          image: alifayyaz6/restaurant-frontend:1.0    # pushed by the GitHub Actions pipeline
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 250m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    tier: web
+spec:
+  # Docker Desktop publishes LoadBalancer Services on the host, so the app is reachable at
+  # http://localhost:8080 and http://<your-PC-LAN-IP>:8080
+  # (port 8080, not 80, so it does not clash with the Docker Compose stack on port 80)
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - port: 8080
+      targetPort: 80
+      nodePort: 30080

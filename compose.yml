@@ -19,6 +19,14 @@ services:
     container_name: backend
     env_file:
       - ./backend/.env                  # SUPABASE_URL, SUPABASE_KEY (never commit this)
+    environment:                        # connection to the "db" service (backend -> PostgreSQL)
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: appuser
+      DB_NAME: appdb
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+    depends_on:
+      - db
     ports:
       - "5000:5000"                          # only reachable inside the Compose network
     restart: unless-stopped

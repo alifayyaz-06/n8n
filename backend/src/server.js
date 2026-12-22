@@ -11,6 +11,7 @@ import riderRoutes from './routes/riderRoutes.js';
 import integrationRoutes from './routes/integrationRoutes.js';
 import { requireAuth } from './middleware/authMiddleware.js';
 import { testSupabaseConnection } from './db.js';
+import { pgEnabled, testPostgresConnection, getPostgresStatus } from './pgClient.js';
 
 dotenv.config();
 
@@ -44,14 +45,31 @@ app.use(express.json());
 
 // Health check endpoint (Public)
 app.get('/api/health', async (req, res) => {
-  const dbConnected = await testSupabaseConnection();
+  const [dbConnected, pgConnected] = await Promise.all([
+    testSupabaseConnection(),
+    testPostgresConnection(),
+  ]);
   res.status(200).json({
     status: '200',
     database: dbConnected ? 'CONNECTED' : 'DISCONNECTED',
+    postgres: pgConnected === null ? 'NOT_CONFIGURED' : pgConnected ? 'CONNECTED' : 'DISCONNECTED',
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString(),
     service: 'Multi-Tenant Restaurant Order Portal API',
   });
+});
+
+// Database tier check (Public): proves backend -> PostgreSQL connectivity
+app.get('/api/db/status', async (req, res) => {
+  if (!pgEnabled) {
+    return res.status(503).json({ success: false, postgres: 'NOT_CONFIGURED' });
+  }
+  try {
+    const info = await getPostgresStatus();
+    return res.status(200).json({ success: true, postgres: 'CONNECTED', host: process.env.DB_HOST, ...info });
+  } catch (err) {
+    return res.status(503).json({ success: false, postgres: 'DISCONNECTED', error: err.message });
+  }
 });
 
 // Mount Public Auth Routes (login, check-phone, master key, register)
@@ -102,4 +120,6 @@ app.listen(PORT, '0.0.0.0', async () => {
   console.log(`📡 CORS allowed origins: ${allowedOrigins.join(', ')}`);
   console.log(`🌐 Environment: ${process.env.NODE_ENV || 'development'}`);
   await testSupabaseConnection();
+  const pgOk = await testPostgresConnection();
+  if (pgOk) console.log(`✅ Connected successfully to PostgreSQL at ${process.env.DB_HOST}.`);
 });
