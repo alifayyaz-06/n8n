@@ -33,8 +33,62 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-  docker-publish:
+  selenium-test:
     needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Create backend .env from secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          printf 'PORT=5000\nNODE_ENV=production\nSUPABASE_URL=%s\nSUPABASE_KEY=%s\n' \
+            "$SUPABASE_URL" "$SUPABASE_KEY" > backend/.env
+
+      - name: Start app stack (frontend + backend + db)
+        env:
+          DOCKERHUB_USER: ci            # only used for local image names here
+        run: docker compose up -d --build
+
+      - name: Wait for the app to be ready
+        run: |
+          for i in $(seq 1 40); do
+            curl -sf http://localhost/api/health && exit 0
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Selenium
+        run: pip install selenium
+
+      - name: Run Selenium tests (headless Chrome)
+        env:
+          HEADLESS: "1"
+        run: python seleinum_test.py http://localhost
+
+      - name: Upload test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-screenshots
+          path: screenshots/
+
+      - name: Stop app stack
+        if: always()
+        run: docker compose down -v
+
+  docker-publish:
+    needs: [build, selenium-test]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 

@@ -70,4 +70,7 @@ Other devices on the same network can open the link too (allow port 8080 in Wind
 - Port **8080** is used because the Docker Compose stack already uses port 80 on this PC.
 - `init.sql` runs only when the volume is empty. To reset the DB:
   `kubectl delete -f kubernetes/db.yaml` then `kubectl apply -f kubernetes/db.yaml` (deletes all DB data).
+- After CI pushes a new `1.0` image, Docker Desktop's Kubernetes may keep using the old copy
+  in the local Docker image store. Refresh it, then restart:
+  `docker pull alifayyaz6/restaurant-backend:1.0; docker pull alifayyaz6/restaurant-frontend:1.0; kubectl rollout restart deploy/backend deploy/frontend`
 - Tear down everything: `kubectl delete -f kubernetes/`

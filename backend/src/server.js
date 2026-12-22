@@ -50,7 +50,7 @@ app.get('/api/health', async (req, res) => {
     testPostgresConnection(),
   ]);
   res.status(200).json({
-    status: '200',
+    status: 'UP',
     database: dbConnected ? 'CONNECTED' : 'DISCONNECTED',
     postgres: pgConnected === null ? 'NOT_CONFIGURED' : pgConnected ? 'CONNECTED' : 'DISCONNECTED',
     environment: process.env.NODE_ENV || 'development',
